@@ -1,0 +1,37 @@
+<resources>
+    <string name="app_name">Launcher Lite</string>
+    <string name="macro_accessibility_label">Launcher Lite — Macros e Abertura</string>
+    <string name="macro_accessibility_description">Permite gravar e reproduzir macros de toque com limite de segurança e confirmar o pacote em primeiro plano para a inicialização automática. Não lê conteúdo, texto ou senhas da tela.</string>
+    <string name="settings_content_description">Abrir ajustes</string>
+    <string name="weather_content_description">Detalhes do tempo</string>
+    <string name="folder_content_description">Pasta de aplicativos</string>
+    <string name="dock_content_description">Dock de aplicativos</string>
+    <string name="back_content_description">Voltar</string>
+    <string name="close_content_description">Fechar</string>
+    <string name="refresh_content_description">Atualizar previsão do tempo</string>
+    <string name="action_apply">Aplicar</string>
+    <string name="action_cancel">Cancelar</string>
+    <string name="action_restore_default">Restaurar padrão</string>
+    <string name="action_close">Fechar</string>
+    <string name="action_save">Salvar</string>
+    <string name="action_delete">Excluir</string>
+    <string name="action_edit">Editar</string>
+    <string name="action_play">Tocar</string>
+    <string name="action_record">Gravar</string>
+    <string name="action_test">Testar</string>
+    <string name="action_reset_cycle">Resetar ciclo</string>
+    <string name="toast_weather_blocked_dock">O tempo já fica no topo.</string>
+    <string name="default_folder_name">Pasta</string>
+    <string name="most_used_title">Aplicativos mais usados</string>
+    <string name="most_used_empty">Nenhum aplicativo aberto ainda.</string>
+    <string name="weather_city_label">Araraquara, SP</string>
+    <string name="weather_offline_notice">Sem dados em cache. Conecte-se e toque em Atualizar.</string>
+    <string name="calculator_alias_label">Calculadora</string>
+    <string name="default_launcher_title">Launcher padrão</string>
+    <string name="default_launcher_chip">Padrão</string>
+    <string name="default_launcher_active">Ativo · tela inicial padrão</string>
+    <string name="default_launcher_inactive">Toque para definir como padrão</string>
+    <string name="default_launcher_content_description">Definir como launcher padrão</string>
+    <string name="toast_default_launcher_set">Launcher Lite definido como padrão.</string>
+    <string name="toast_default_launcher_unavailable">Abra as configurações de Apps padrão do sistema.</string>
+</resources>

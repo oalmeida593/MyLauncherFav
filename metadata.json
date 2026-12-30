@@ -1,0 +1,6 @@
+{
+  "name": "Launcher Lite",
+  "description": "Launcher Android minimalista em AMOLED preto e laranja com grade 4x6, pastas, dock, fundo dinâmico de clima, abertura automática e macros.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
