@@ -19,7 +19,6 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.PathOperation
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -32,6 +31,8 @@ import com.example.core.BackdropTimeMode
 import com.example.core.BackdropWeatherMode
 import com.example.core.LauncherSettings
 import com.example.core.LauncherSettingsData
+import com.example.core.LunarPhase
+import com.example.core.LunarPhaseInfo
 import com.example.core.WeatherTime
 import com.example.data.WeatherRepository
 import com.example.model.WeatherSnapshot
@@ -116,10 +117,14 @@ fun WeatherBackdrop(
             Calendar.getInstance().let { it.get(Calendar.HOUR_OF_DAY) * 60 + it.get(Calendar.MINUTE) },
         )
     }
+    var lunarPhase by remember {
+        mutableStateOf(LunarPhase.compute(System.currentTimeMillis()))
+    }
     LaunchedEffect(isVisible) {
         while (isVisible) {
             val cal = Calendar.getInstance()
             currentMinuteOfDay = cal.get(Calendar.HOUR_OF_DAY) * 60 + cal.get(Calendar.MINUTE)
+            lunarPhase = LunarPhase.compute(cal.timeInMillis)
             val secsUntilNextMin = (60 - cal.get(Calendar.SECOND)).coerceAtLeast(1)
             delay(secsUntilNextMin * 1000L)
         }
@@ -206,9 +211,7 @@ fun WeatherBackdrop(
     }
 
     // Reusable vector Paths (zero per-frame allocation)
-    val moonOuter = remember { Path() }
-    val moonCutout = remember { Path() }
-    val moonResult = remember { Path() }
+    val moonLitPath = remember { Path() }
     val starPath = remember { Path() }
     val cloudPath = remember { Path() }
     val lightningPath = remember { Path() }
@@ -354,13 +357,12 @@ fun WeatherBackdrop(
         val gentleBobY = sin((t / 4.2) * 2.0 * PI).toFloat() * (size.minDimension * 0.006f)
 
         if (isNight) {
-            drawCrescentMoon(
-                outer = moonOuter,
-                cutout = moonCutout,
-                result = moonResult,
+            drawPhasedMoon(
+                litPath = moonLitPath,
                 center = Offset(cx, cy + gentleBobY),
                 radius = size.minDimension * 0.072f,
-                alpha = (0.92f * celestialVisibility * intensity.coerceAtMost(1.15f)).coerceIn(0f, 0.96f),
+                phaseInfo = lunarPhase,
+                alpha = (0.94f * celestialVisibility * intensity.coerceAtMost(1.15f)).coerceIn(0f, 0.96f),
             )
         } else {
             val pulse = 1f + 0.06f * sin((t / 3.8) * 2.0 * PI).toFloat()
@@ -376,7 +378,7 @@ fun WeatherBackdrop(
 
         // 4. Layered Vector Clouds (drifting clearly across the upper sky)
         val visibleCloudCount = when (weatherScene) {
-            ResolvedWeatherScene.SUNNY -> if (isAfternoon) 2 else 1
+            ResolvedWeatherScene.SUNNY -> 0
             ResolvedWeatherScene.CLOUDY -> 4
             ResolvedWeatherScene.RAIN -> 4
             ResolvedWeatherScene.HEAVY_RAIN -> 4
@@ -394,7 +396,7 @@ fun WeatherBackdrop(
                 Color(0xFF547496) to Color(0xFFDCEBFF)
         }
         val cloudAlphaBase = when (weatherScene) {
-            ResolvedWeatherScene.SUNNY -> if (isAfternoon) 0.34f else 0.20f
+            ResolvedWeatherScene.SUNNY -> 0f
             ResolvedWeatherScene.CLOUDY -> 0.52f
             ResolvedWeatherScene.RAIN -> 0.65f
             ResolvedWeatherScene.HEAVY_RAIN -> 0.82f
@@ -553,6 +555,8 @@ private fun resolveWeatherScene(
                         ResolvedWeatherScene.HEAVY_RAIN
                     shouldRain ->
                         ResolvedWeatherScene.RAIN
+                    code == 0 ->
+                        ResolvedWeatherScene.SUNNY
                     WeatherRepository.isRainyOrStormyCode(code) ||
                         WeatherRepository.isCloudyCode(code) ||
                         WeatherRepository.isFoggyCode(code) ||
@@ -633,46 +637,90 @@ private fun DrawScope.drawVectorSun(
     )
 }
 
-private fun DrawScope.drawCrescentMoon(
-    outer: Path,
-    cutout: Path,
-    result: Path,
+private fun DrawScope.drawPhasedMoon(
+    litPath: Path,
     center: Offset,
     radius: Float,
+    phaseInfo: LunarPhaseInfo,
     alpha: Float,
 ) {
-    // Cool silver-blue moon aura
+    val illum = phaseInfo.illumination.toFloat().coerceIn(0f, 1f)
+    val glowStrength = (0.10f + 0.90f * illum)
+
+    // Cool silver-blue moon aura scaled by real illumination
     drawCircle(
         brush = Brush.radialGradient(
             colors = listOf(
-                Color(0xFF8FB8FF).copy(alpha = 0.24f * alpha),
-                Color(0xFF4F7AC9).copy(alpha = 0.08f * alpha),
+                Color(0xFF8FB8FF).copy(alpha = 0.26f * glowStrength * alpha),
+                Color(0xFF4F7AC9).copy(alpha = 0.09f * glowStrength * alpha),
                 Color.Transparent,
             ),
             center = center,
-            radius = radius * 4.0f,
+            radius = radius * (3.0f + 1.4f * illum),
         ),
-        radius = radius * 4.0f,
+        radius = radius * (3.0f + 1.4f * illum),
         center = center,
     )
 
-    outer.reset()
-    outer.addOval(Rect(center.x - radius, center.y - radius, center.x + radius, center.y + radius))
+    // Subtle dark earthshine disc so New Moon and dark side stay delicately visible
+    drawCircle(
+        color = Color(0xFF0B1222).copy(alpha = 0.88f * alpha),
+        radius = radius,
+        center = center,
+    )
+    drawCircle(
+        color = Color(0xFF6B85B5).copy(alpha = (0.20f + 0.14f * (1f - illum)) * alpha),
+        radius = radius,
+        center = center,
+        style = Stroke(width = 1.2f),
+    )
 
-    val cutCenter = Offset(center.x + radius * 0.44f, center.y - radius * 0.28f)
-    val cutR = radius * 0.86f
-    cutout.reset()
-    cutout.addOval(Rect(cutCenter.x - cutR, cutCenter.y - cutR, cutCenter.x + cutR, cutCenter.y + cutR))
+    if (illum <= 0.01f) return
 
-    result.reset()
-    result.op(outer, cutout, PathOperation.Difference)
+    val outerRect = Rect(center.x - radius, center.y - radius, center.x + radius, center.y + radius)
+    litPath.reset()
+
+    if (illum >= 0.99f) {
+        litPath.addOval(outerRect)
+    } else {
+        // cos(2πp): +1 at New Moon, 0 at Quarters, -1 at Full Moon
+        val k = cos(2.0 * PI * phaseInfo.phase).toFloat()
+        val terminatorRx = abs(k) * radius
+        // Southern Hemisphere (Brazil): waxing (crescente) is lit on the LEFT; waning (minguante) on the RIGHT
+        val litOnLeft = phaseInfo.isWaxing
+
+        if (litOnLeft) {
+            // Outer semicircle on LEFT: top (270°) CCW to bottom (90°)
+            litPath.arcTo(rect = outerRect, startAngleDegrees = 270f, sweepAngleDegrees = -180f, forceMoveTo = true)
+            if (terminatorRx < 0.6f) {
+                litPath.lineTo(center.x, center.y - radius)
+            } else {
+                val termRect = Rect(center.x - terminatorRx, center.y - radius, center.x + terminatorRx, center.y + radius)
+                // k > 0 (crescent): bend LEFT into lit half (+180°); k < 0 (gibbous): bulge RIGHT (-180°)
+                val sweep = if (k > 0f) 180f else -180f
+                litPath.arcTo(rect = termRect, startAngleDegrees = 90f, sweepAngleDegrees = sweep, forceMoveTo = false)
+            }
+        } else {
+            // Outer semicircle on RIGHT: top (270°) CW to bottom (90°)
+            litPath.arcTo(rect = outerRect, startAngleDegrees = 270f, sweepAngleDegrees = 180f, forceMoveTo = true)
+            if (terminatorRx < 0.6f) {
+                litPath.lineTo(center.x, center.y - radius)
+            } else {
+                val termRect = Rect(center.x - terminatorRx, center.y - radius, center.x + terminatorRx, center.y + radius)
+                // k > 0 (crescent): bend RIGHT into lit half (-180°); k < 0 (gibbous): bulge LEFT (+180°)
+                val sweep = if (k > 0f) -180f else 180f
+                litPath.arcTo(rect = termRect, startAngleDegrees = 90f, sweepAngleDegrees = sweep, forceMoveTo = false)
+            }
+        }
+        litPath.close()
+    }
 
     drawPath(
-        path = result,
+        path = litPath,
         brush = Brush.linearGradient(
             colors = listOf(
-                Color(0xFFF3F7FF).copy(alpha = 0.92f * alpha),
-                Color(0xFFAFC6F2).copy(alpha = 0.80f * alpha),
+                Color(0xFFF6F9FF).copy(alpha = 0.94f * alpha),
+                Color(0xFFBACDF0).copy(alpha = 0.84f * alpha),
             ),
             start = Offset(center.x - radius, center.y - radius),
             end = Offset(center.x + radius, center.y + radius),

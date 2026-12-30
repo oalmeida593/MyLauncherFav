@@ -48,7 +48,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.outlined.CloudOff
 import androidx.compose.material.icons.outlined.DriveFileMove
-import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material3.CircularProgressIndicator
@@ -392,8 +391,6 @@ fun LauncherHomeScreen(
                         LauncherHeader(
                             weather = state.weather,
                             settingsActive = settingsAccentActive,
-                            isDefaultLauncher = state.isDefaultLauncher,
-                            onSetDefaultClick = requestDefaultLauncher,
                             onDateLongPress = { viewModel.openModal(ActiveModal.Backdrop) },
                             onWeatherClick = { viewModel.openModal(ActiveModal.Weather) },
                             onSettingsClick = { viewModel.openModal(ActiveModal.Settings) },
@@ -942,8 +939,6 @@ private fun DragActionPill(
 private fun LauncherHeader(
     weather: WeatherSnapshot?,
     settingsActive: Boolean,
-    isDefaultLauncher: Boolean,
-    onSetDefaultClick: () -> Unit,
     onDateLongPress: () -> Unit,
     onWeatherClick: () -> Unit,
     onSettingsClick: () -> Unit,
@@ -976,45 +971,48 @@ private fun LauncherHeader(
                         onLongClick = onDateLongPress,
                     ),
             )
-            Spacer(modifier = Modifier.height(6.dp))
+            Spacer(modifier = Modifier.height(8.dp))
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
                 modifier = Modifier
                     .testTag("header_weather_chip")
                     .clip(RoundedCornerShape(50))
                     .background(PillSurfaceTranslucent)
                     .border(1.dp, HairlineSubtle, RoundedCornerShape(50))
                     .clickable(onClick = onWeatherClick)
-                    .padding(horizontal = 10.dp, vertical = 5.dp),
+                    .padding(horizontal = 16.dp, vertical = 9.dp),
             ) {
                 if (weather != null) {
                     Icon(
                         imageVector = WeatherRepository.iconForWmoCode(weather.weatherCode, weather.isDay),
                         contentDescription = stringResource(R.string.weather_content_description),
                         tint = LauncherOrange,
-                        modifier = Modifier.size(16.dp),
+                        modifier = Modifier.size(28.dp),
                     )
                     Text(
                         text = "${weather.temperatureC.roundToInt()}°",
                         fontFamily = JetBrainsMonoFontFamily,
                         fontWeight = FontWeight.SemiBold,
-                        fontSize = 13.sp,
+                        fontSize = 24.sp,
                         color = InkPrimary,
                     )
                     Text(
                         text = WeatherRepository.describeWmoCode(weather.weatherCode),
-                        style = MaterialTheme.typography.bodySmall,
+                        fontSize = 20.sp,
+                        fontWeight = FontWeight.Medium,
                         color = InkSecondary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false),
                     )
                     if (weather.precipitationMm > 0.0) {
                         Text(
                             text = "· %.1fmm".format(weather.precipitationMm),
                             fontFamily = JetBrainsMonoFontFamily,
-                            fontSize = 11.sp,
+                            fontSize = 17.sp,
                             color = WeatherRainCyan,
+                            maxLines = 1,
                         )
                     }
                 } else {
@@ -1022,48 +1020,15 @@ private fun LauncherHeader(
                         imageVector = Icons.Outlined.CloudOff,
                         contentDescription = stringResource(R.string.weather_content_description),
                         tint = InkTertiary,
-                        modifier = Modifier.size(15.dp),
+                        modifier = Modifier.size(26.dp),
                     )
                     Text(
                         text = stringResource(R.string.weather_city_label),
-                        style = MaterialTheme.typography.bodySmall,
+                        fontSize = 19.sp,
+                        fontWeight = FontWeight.Medium,
                         color = InkSecondary,
-                    )
-                }
-            }
-        }
-
-        if (!isDefaultLauncher) {
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier
-                    .height(48.dp)
-                    .testTag("set_default_launcher_button")
-                    .clickable(onClick = onSetDefaultClick)
-                    .padding(horizontal = 4.dp),
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(5.dp),
-                    modifier = Modifier
-                        .height(36.dp)
-                        .clip(CircleShape)
-                        .background(LauncherOrangeContainer)
-                        .border(1.dp, HairlineOrange, CircleShape)
-                        .padding(horizontal = 12.dp),
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.Home,
-                        contentDescription = stringResource(R.string.default_launcher_content_description),
-                        tint = LauncherOrange,
-                        modifier = Modifier.size(16.dp),
-                    )
-                    Text(
-                        text = stringResource(R.string.default_launcher_chip),
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = LauncherOrange,
                         maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
             }
