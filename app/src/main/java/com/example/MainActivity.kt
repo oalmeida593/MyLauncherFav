@@ -1,5 +1,10 @@
 package com.example
 
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.os.Build
 import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.ComponentActivity
@@ -19,6 +24,7 @@ import com.example.ui.theme.LauncherLiteTheme
 class MainActivity : ComponentActivity() {
 
     private val viewModel: LauncherViewModel by viewModels()
+    private var screenOffReceiver: BroadcastReceiver? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge(
@@ -27,9 +33,8 @@ class MainActivity : ComponentActivity() {
         )
         super.onCreate(savedInstanceState)
 
-        AutoLaunchManager.registerUnlockReceiver(applicationContext) {
-            AutoLaunchManager.checkAndTrigger(applicationContext, source = "unlock")
-        }
+        viewModel.syncAutoLaunchReceiver()
+        registerScreenOffReceiver()
 
         setContent {
             LauncherLiteTheme {
@@ -51,9 +56,33 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private fun registerScreenOffReceiver() {
+        if (screenOffReceiver != null) return
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(context: Context?, intent: Intent?) {
+                if (intent?.action == Intent.ACTION_SCREEN_OFF) {
+                    runCatching { viewModel.onScreenOff() }
+                }
+            }
+        }
+        val filter = IntentFilter(Intent.ACTION_SCREEN_OFF)
+        runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED)
+            } else {
+                @Suppress("UnspecifiedRegisterReceiverFlag")
+                registerReceiver(receiver, filter)
+            }
+            screenOffReceiver = receiver
+        }
+    }
+
     override fun onResume() {
         super.onResume()
-        runCatching { viewModel.onResume() }
+        runCatching {
+            viewModel.syncAutoLaunchReceiver()
+            viewModel.onResume()
+        }
     }
 
     override fun onPause() {
@@ -61,7 +90,14 @@ class MainActivity : ComponentActivity() {
         super.onPause()
     }
 
+    override fun onStop() {
+        runCatching { viewModel.onStop() }
+        super.onStop()
+    }
+
     override fun onDestroy() {
+        screenOffReceiver?.let { runCatching { unregisterReceiver(it) } }
+        screenOffReceiver = null
         runCatching { AutoLaunchManager.unregisterUnlockReceiver(applicationContext) }
         super.onDestroy()
     }

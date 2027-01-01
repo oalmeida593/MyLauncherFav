@@ -3,13 +3,18 @@ package com.example.service
 import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.GestureDescription
 import android.annotation.SuppressLint
+import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.graphics.Color
 import android.graphics.Path
 import android.graphics.PixelFormat
 import android.graphics.drawable.GradientDrawable
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.PowerManager
 import android.provider.Settings
 import android.view.Gravity
 import android.view.MotionEvent
@@ -54,15 +59,46 @@ class MacroAccessibilityService : AccessibilityService() {
     private var playStepIndex: Int = 0
     private var totalDispatchedCount: Int = 0
     private var isStopped: Boolean = true
+    private var screenOffReceiver: BroadcastReceiver? = null
+    private var powerManager: PowerManager? = null
 
     override fun onServiceConnected() {
         super.onServiceConnected()
         instance = this
         windowManager = getSystemService(Context.WINDOW_SERVICE) as? WindowManager
+        powerManager = getSystemService(Context.POWER_SERVICE) as? PowerManager
         _isServiceConnected.value = true
+        registerScreenOffReceiver()
+    }
+
+    private fun registerScreenOffReceiver() {
+        if (screenOffReceiver != null) return
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(context: Context?, intent: Intent?) {
+                if (intent?.action == Intent.ACTION_SCREEN_OFF && !isStopped) {
+                    stopAll()
+                }
+            }
+        }
+        val filter = IntentFilter(Intent.ACTION_SCREEN_OFF)
+        runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED)
+            } else {
+                @Suppress("UnspecifiedRegisterReceiverFlag")
+                registerReceiver(receiver, filter)
+            }
+            screenOffReceiver = receiver
+        }
+    }
+
+    private fun unregisterScreenOffReceiver() {
+        screenOffReceiver?.let { runCatching { unregisterReceiver(it) } }
+        screenOffReceiver = null
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
+        if (powerManager?.isInteractive == false) return
         if (event?.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
             val pkg = event.packageName?.toString()
             if (!pkg.isNullOrBlank()) {
@@ -76,6 +112,7 @@ class MacroAccessibilityService : AccessibilityService() {
     }
 
     override fun onDestroy() {
+        unregisterScreenOffReceiver()
         stopAll()
         _isServiceConnected.value = false
         if (instance === this) instance = null

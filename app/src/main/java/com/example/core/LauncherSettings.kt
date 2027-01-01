@@ -43,6 +43,7 @@ data class LauncherSettingsData(
     val backdropIntensityPercent: Int = LauncherSettings.DEFAULT_BACKDROP_INTENSITY_PERCENT,
     val backdropTimeMode: BackdropTimeMode = BackdropTimeMode.AUTO,
     val backdropWeatherMode: BackdropWeatherMode = BackdropWeatherMode.AUTO,
+    val backdropAnimate: Boolean = true,
 )
 
 object LauncherSettings {
@@ -60,6 +61,7 @@ object LauncherSettings {
     const val KEY_BACKDROP_INTENSITY = "backdrop_intensity_percent"
     const val KEY_BACKDROP_TIME_MODE = "backdrop_time_mode"
     const val KEY_BACKDROP_WEATHER_MODE = "backdrop_weather_mode"
+    const val KEY_BACKDROP_ANIMATE = "backdrop_animate"
 
     const val GRID_COLUMNS = 4
     const val GRID_ROWS = 6
@@ -195,6 +197,7 @@ object LauncherSettings {
         ),
         backdropTimeMode = BackdropTimeMode.fromKey(prefs.getString(KEY_BACKDROP_TIME_MODE, null)),
         backdropWeatherMode = BackdropWeatherMode.fromKey(prefs.getString(KEY_BACKDROP_WEATHER_MODE, null)),
+        backdropAnimate = prefs.getBoolean(KEY_BACKDROP_ANIMATE, true),
     )
 
     fun save(context: Context, data: LauncherSettingsData) {
@@ -211,6 +214,7 @@ object LauncherSettings {
             .putInt(KEY_BACKDROP_INTENSITY, clampIntensityPercent(data.backdropIntensityPercent))
             .putString(KEY_BACKDROP_TIME_MODE, data.backdropTimeMode.key)
             .putString(KEY_BACKDROP_WEATHER_MODE, data.backdropWeatherMode.key)
+            .putBoolean(KEY_BACKDROP_ANIMATE, data.backdropAnimate)
             .apply()
     }
 }

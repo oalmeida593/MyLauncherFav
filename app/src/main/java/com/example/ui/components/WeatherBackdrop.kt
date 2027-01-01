@@ -1,5 +1,12 @@
 package com.example.ui.components
 
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.os.Build
+import android.os.PowerManager
+import android.os.SystemClock
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
@@ -11,8 +18,8 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
@@ -87,31 +94,73 @@ fun WeatherBackdrop(
     weather: WeatherSnapshot?,
     modifier: Modifier = Modifier,
 ) {
+    val context = LocalContext.current
+    val powerManager = remember(context) {
+        context.applicationContext.getSystemService(Context.POWER_SERVICE) as? PowerManager
+    }
     val lifecycleOwner = LocalLifecycleOwner.current
-    // Track STARTED..STOPPED so animations keep running behind translucent dialogs (e.g. Fundo dinâmico)
-    // and pause cleanly when another app covers the launcher or the screen turns off.
-    var isVisible by remember(lifecycleOwner) {
-        mutableStateOf(lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED))
+    // Track strictly RESUMED + interactive screen + power-save state so zero Choreographer frames
+    // or CPU loops run when paused, locked, covered by overlays, or in Power Saving Mode.
+    var isLifecycleResumed by remember(lifecycleOwner) {
+        mutableStateOf(lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED))
+    }
+    var isScreenOn by remember(powerManager) {
+        mutableStateOf(powerManager?.isInteractive != false)
+    }
+    var isPowerSave by remember(powerManager) {
+        mutableStateOf(powerManager?.isPowerSaveMode == true)
     }
 
-    DisposableEffect(lifecycleOwner) {
+    DisposableEffect(lifecycleOwner, powerManager) {
         val observer = LifecycleEventObserver { _, event ->
-            isVisible = when (event) {
-                Lifecycle.Event.ON_CREATE,
-                Lifecycle.Event.ON_START,
-                Lifecycle.Event.ON_RESUME,
-                -> true
+            when (event) {
+                Lifecycle.Event.ON_RESUME -> {
+                    isLifecycleResumed = true
+                    isScreenOn = powerManager?.isInteractive != false
+                    isPowerSave = powerManager?.isPowerSaveMode == true
+                }
+                Lifecycle.Event.ON_PAUSE,
                 Lifecycle.Event.ON_STOP,
                 Lifecycle.Event.ON_DESTROY,
-                -> false
-                else -> isVisible
+                -> isLifecycleResumed = false
+                else -> Unit
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
-    // Minute ticker paused while backgrounded
+    DisposableEffect(context, powerManager) {
+        val appCtx = context.applicationContext
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(ctx: Context?, intent: Intent?) {
+                when (intent?.action) {
+                    Intent.ACTION_SCREEN_OFF -> isScreenOn = false
+                    Intent.ACTION_SCREEN_ON -> isScreenOn = true
+                    PowerManager.ACTION_POWER_SAVE_MODE_CHANGED ->
+                        isPowerSave = powerManager?.isPowerSaveMode == true
+                }
+            }
+        }
+        val filter = IntentFilter().apply {
+            addAction(Intent.ACTION_SCREEN_OFF)
+            addAction(Intent.ACTION_SCREEN_ON)
+            addAction(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED)
+        }
+        runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                appCtx.registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED)
+            } else {
+                @Suppress("UnspecifiedRegisterReceiverFlag")
+                appCtx.registerReceiver(receiver, filter)
+            }
+        }
+        onDispose { runCatching { appCtx.unregisterReceiver(receiver) } }
+    }
+
+    val isActiveForDraw = isLifecycleResumed && isScreenOn
+
+    // Minute + lunar phase ticker paused while hidden or screen is off
     var currentMinuteOfDay by remember {
         mutableIntStateOf(
             Calendar.getInstance().let { it.get(Calendar.HOUR_OF_DAY) * 60 + it.get(Calendar.MINUTE) },
@@ -120,8 +169,10 @@ fun WeatherBackdrop(
     var lunarPhase by remember {
         mutableStateOf(LunarPhase.compute(System.currentTimeMillis()))
     }
-    LaunchedEffect(isVisible) {
-        while (isVisible) {
+    val shouldTickClock = isActiveForDraw && settings.backdropEnabled
+    LaunchedEffect(shouldTickClock) {
+        while (shouldTickClock) {
+            if (powerManager?.isInteractive == false) break
             val cal = Calendar.getInstance()
             currentMinuteOfDay = cal.get(Calendar.HOUR_OF_DAY) * 60 + cal.get(Calendar.MINUTE)
             lunarPhase = LunarPhase.compute(cal.timeInMillis)
@@ -157,22 +208,28 @@ fun WeatherBackdrop(
     val heavyRainActive = settings.backdropEnabled &&
         weatherScene == ResolvedWeatherScene.HEAVY_RAIN
 
-    // Frame-clock driven directly via withFrameNanos:
-    // - Immune to Samsung One UI "Remove animations" / Power Saving animator_duration_scale = 0
-    // - Read ONLY inside Canvas draw lambda (zero Compose recompositions per frame)
-    // - Automatically stops when hidden/backgrounded or when backdrop is disabled
+    // Sleeping coroutine clock (replaces continuous 120 Hz withFrameNanos loop):
+    // - Eliminates continuous Choreographer VSYNC wakeups (fixes 70% CPU & frameRate=NaN log spam on 120 Hz One UI)
+    // - Still immune to animator_duration_scale == 0
+    // - Read ONLY inside Canvas draw lambda (zero Compose recompositions per tick)
+    // - Stops completely when paused, screen off, in Power Saving Mode, or when static mode is selected
     val elapsedSec = remember { mutableDoubleStateOf(0.0) }
-    LaunchedEffect(isVisible, settings.backdropEnabled) {
-        if (!isVisible || !settings.backdropEnabled) return@LaunchedEffect
-        var lastNanos = 0L
+    val shouldAnimate = isActiveForDraw && settings.backdropEnabled && settings.backdropAnimate && !isPowerSave
+    val frameIntervalMs = when (weatherScene) {
+        ResolvedWeatherScene.HEAVY_RAIN, ResolvedWeatherScene.RAIN -> 66L // ~15 fps fluid rain
+        ResolvedWeatherScene.CLOUDY -> 160L                                // ~6 fps drifting clouds
+        ResolvedWeatherScene.SUNNY -> 250L                                 // 4 fps gentle sky/stars/sun
+    }
+    LaunchedEffect(shouldAnimate, frameIntervalMs) {
+        if (!shouldAnimate) return@LaunchedEffect
+        var lastMs = SystemClock.elapsedRealtime()
         while (isActive) {
-            withFrameNanos { frameNanos ->
-                if (lastNanos != 0L) {
-                    val dt = ((frameNanos - lastNanos) / 1_000_000_000.0).coerceIn(0.0, 0.1)
-                    elapsedSec.doubleValue += dt
-                }
-                lastNanos = frameNanos
-            }
+            delay(frameIntervalMs)
+            if (powerManager?.isInteractive == false) break
+            val nowMs = SystemClock.elapsedRealtime()
+            val dtSec = ((nowMs - lastMs) / 1000.0).coerceIn(0.0, 0.5)
+            lastMs = nowMs
+            elapsedSec.doubleValue += dtSec
         }
     }
 
@@ -218,6 +275,7 @@ fun WeatherBackdrop(
     val horizonPath = remember { Path() }
 
     Canvas(modifier = modifier.fillMaxSize()) {
+        if (size.width <= 0f || size.height <= 0f) return@Canvas
         if (!settings.backdropEnabled) {
             drawRect(color = Color.Black)
             return@Canvas

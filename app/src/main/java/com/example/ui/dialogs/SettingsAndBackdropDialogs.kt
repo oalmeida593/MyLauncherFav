@@ -455,6 +455,14 @@ fun BackdropSettingsDialog(
                 testTag = "backdrop_toggle_enabled",
                 onCheckedChange = { onChange(settings.copy(backdropEnabled = it)) },
             )
+            ToggleRow(
+                title = "Animar fundo (baixa energia)",
+                subtitle = "Pausa sozinho com tela apagada ou economia de bateria; desligado = estático (0% CPU)",
+                checked = settings.backdropAnimate,
+                enabled = settings.backdropEnabled,
+                testTag = "backdrop_toggle_animate",
+                onCheckedChange = { onChange(settings.copy(backdropAnimate = it)) },
+            )
 
             // Periodo do ceu selector (Auto / Dia / Tarde / Noite)
             Text(
@@ -633,6 +641,7 @@ fun BackdropSettingsDialog(
                             backdropIntensityPercent = LauncherSettings.DEFAULT_BACKDROP_INTENSITY_PERCENT,
                             backdropTimeMode = BackdropTimeMode.AUTO,
                             backdropWeatherMode = BackdropWeatherMode.AUTO,
+                            backdropAnimate = true,
                         ),
                     )
                 },

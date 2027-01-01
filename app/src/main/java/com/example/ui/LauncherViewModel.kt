@@ -7,10 +7,12 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
+import android.os.PowerManager
 import android.provider.Settings
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.core.AddressCandidate
+import com.example.core.AutoSyncPolicy
 import com.example.core.LauncherSettings
 import com.example.core.LauncherSettingsData
 import com.example.core.SleepMediaConfig
@@ -34,6 +36,7 @@ import com.example.model.GridEntry
 import com.example.model.MacroItem
 import com.example.model.WeatherSnapshot
 import com.example.service.MacroAccessibilityService
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -144,7 +147,15 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         )
 
         refreshApps(forceReload = false)
-        if (WeatherRepository.isCacheStale(cachedWeather)) {
+        val nowInit = System.currentTimeMillis()
+        val lastSync = AutoSyncPolicy.loadLastSyncMillis(ctx)
+        if (AutoSyncPolicy.shouldRun(nowInit, lastSync)) {
+            AutoSyncPolicy.saveLastSyncMillis(ctx, nowInit)
+            refreshWeather(showFeedback = false)
+            if (wifiZone.enabled && hasLocPerm) {
+                checkWifiZones(manualFeedback = false)
+            }
+        } else if (cachedWeather == null) {
             refreshWeather(showFeedback = false)
         }
     }
@@ -182,21 +193,68 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 )
             }
         }
+        val pm = ctx.getSystemService(Context.POWER_SERVICE) as? PowerManager
+        if (pm != null && !pm.isInteractive) return
         val now = System.currentTimeMillis()
-        if (_uiState.value.allApps.isEmpty() || (now - lastAppRefreshMs) >= 30_000L) {
+        val lastSync = AutoSyncPolicy.loadLastSyncMillis(ctx)
+        val runAutoSync = AutoSyncPolicy.shouldRun(now, lastSync)
+
+        if (_uiState.value.allApps.isEmpty() || runAutoSync) {
             refreshApps(forceReload = false)
         }
-        if (WeatherRepository.isCacheStale(_uiState.value.weather)) {
+        if (runAutoSync) {
+            AutoSyncPolicy.saveLastSyncMillis(ctx, now)
             refreshWeather(showFeedback = false)
-        }
-        if (_uiState.value.wifiZoneConfig.enabled && hasLocPerm) {
-            checkWifiZones(manualFeedback = false)
+            if (_uiState.value.wifiZoneConfig.enabled && hasLocPerm) {
+                checkWifiZones(manualFeedback = false)
+            }
         }
         AutoLaunchManager.checkAndTrigger(ctx, source = "resume")
     }
 
+    private var weatherJob: Job? = null
+    private var addressSearchJob: Job? = null
+    private var locationCaptureJob: Job? = null
+
     fun onPause() {
         AutoLaunchManager.onLauncherLeftForeground(ctx)
+    }
+
+    fun onStop() {
+        val pm = ctx.getSystemService(Context.POWER_SERVICE) as? PowerManager
+        if (pm == null || !pm.isInteractive) {
+            onScreenOff()
+        }
+    }
+
+    fun onScreenOff() {
+        weatherJob?.cancel()
+        weatherJob = null
+        addressSearchJob?.cancel()
+        addressSearchJob = null
+        locationCaptureJob?.cancel()
+        locationCaptureJob = null
+        _uiState.update { state ->
+            if (!state.isRefreshingWeather && !state.isSearchingAddress && !state.isCapturingLocation) {
+                state
+            } else {
+                state.copy(
+                    isRefreshingWeather = false,
+                    isSearchingAddress = false,
+                    isCapturingLocation = false,
+                )
+            }
+        }
+    }
+
+    fun syncAutoLaunchReceiver() {
+        if (_uiState.value.autoLaunchConfig.enabled) {
+            AutoLaunchManager.registerUnlockReceiver(ctx) {
+                AutoLaunchManager.checkAndTrigger(ctx, source = "unlock")
+            }
+        } else {
+            AutoLaunchManager.unregisterUnlockReceiver(ctx)
+        }
     }
 
     fun refreshApps(forceReload: Boolean) {
@@ -307,7 +365,8 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
     fun refreshWeather(showFeedback: Boolean) {
         if (_uiState.value.isRefreshingWeather) return
-        viewModelScope.launch {
+        weatherJob?.cancel()
+        weatherJob = viewModelScope.launch {
             _uiState.update { it.copy(isRefreshingWeather = true) }
             val result = WeatherRepository.fetchLatest(ctx)
             result.onSuccess { snap ->
@@ -779,6 +838,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     fun saveAutoLaunch(config: AutoLaunchConfig) {
         AutoLaunchManager.save(ctx, config)
         _uiState.update { it.copy(autoLaunchConfig = config) }
+        syncAutoLaunchReceiver()
         emitToast("Inicialização automática salva.")
     }
 
@@ -898,7 +958,8 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             emitToast("Permita a localização primeiro.")
             return
         }
-        viewModelScope.launch {
+        locationCaptureJob?.cancel()
+        locationCaptureJob = viewModelScope.launch {
             _uiState.update { it.copy(isCapturingLocation = true) }
             val loc = WifiZoneRepository.getBestLastKnownLocation(ctx)
             if (loc == null) {
@@ -919,7 +980,8 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
     fun searchWifiZoneAddress(query: String) {
         if (query.trim().length < 3) return
-        viewModelScope.launch {
+        addressSearchJob?.cancel()
+        addressSearchJob = viewModelScope.launch {
             _uiState.update { it.copy(isSearchingAddress = true) }
             val results = WifiZoneRepository.searchAddresses(ctx, query)
             _uiState.update {
