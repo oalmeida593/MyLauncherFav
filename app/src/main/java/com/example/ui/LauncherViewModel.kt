@@ -21,6 +21,7 @@ import com.example.core.WifiTransition
 import com.example.core.WifiZoneConfig
 import com.example.core.WifiZoneLogic
 import com.example.core.WifiZonePlace
+import com.example.core.WifiZoneTheme
 import com.example.data.AppRepository
 import com.example.data.AutoLaunchManager
 import com.example.data.LayoutRepository
@@ -949,6 +950,12 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         val current = _uiState.value.wifiZoneConfig
         val updatedPlaces = current.places.map { it.copy(radiusMeters = clamped) }
         val updated = current.copy(defaultRadiusMeters = clamped, places = updatedPlaces)
+        WifiZoneRepository.save(ctx, updated)
+        _uiState.update { it.copy(wifiZoneConfig = updated) }
+    }
+
+    fun updateWifiZoneTheme(theme: WifiZoneTheme) {
+        val updated = _uiState.value.wifiZoneConfig.copy(theme = theme)
         WifiZoneRepository.save(ctx, updated)
         _uiState.update { it.copy(wifiZoneConfig = updated) }
     }

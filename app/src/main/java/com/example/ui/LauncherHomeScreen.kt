@@ -732,6 +732,7 @@ fun LauncherHomeScreen(
             onToggleMobileData = { viewModel.toggleWifiZoneMobileData(it) },
             onToggleNotify = { viewModel.toggleWifiZoneNotify(it) },
             onRadiusChange = { viewModel.updateWifiZoneRadius(it) },
+            onThemeChange = { viewModel.updateWifiZoneTheme(it) },
             onRequestLocationPermission = {
                 locationPermissionLauncher.launch(
                     arrayOf(

@@ -51,6 +51,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -326,11 +327,11 @@ fun SettingsDialog(
             )
             ToolNavigationRow(
                 icon = Icons.Outlined.Wifi,
-                title = "Wi-Fi e dados por local",
+                title = "Wi-Fi, dados e bateria",
                 status = if (wifiZoneConfig.enabled) {
-                    "Ativo · ${wifiZoneConfig.places.size} ${if (wifiZoneConfig.places.size == 1) "local" else "locais"} (${wifiZoneConfig.defaultRadiusMeters} m)"
+                    "Ativo · ${wifiZoneConfig.places.size} ${if (wifiZoneConfig.places.size == 1) "local" else "locais"} · ${wifiZoneConfig.theme.label}"
                 } else {
-                    "Desativado · área ${wifiZoneConfig.defaultRadiusMeters} m"
+                    "Área ${wifiZoneConfig.defaultRadiusMeters} m · Tema ${wifiZoneConfig.theme.label}"
                 },
                 accentActive = wifiZoneConfig.enabled,
                 testTag = "tool_wifi_zones",
@@ -729,6 +730,8 @@ internal fun ToggleRow(
     checked: Boolean,
     enabled: Boolean = true,
     testTag: String = "",
+    accentColor: Color = LauncherOrange,
+    onAccentColor: Color = OnLauncherOrange,
     onCheckedChange: (Boolean) -> Unit,
 ) {
     Row(
@@ -752,8 +755,8 @@ internal fun ToggleRow(
             enabled = enabled,
             onCheckedChange = onCheckedChange,
             colors = SwitchDefaults.colors(
-                checkedThumbColor = OnLauncherOrange,
-                checkedTrackColor = LauncherOrange,
+                checkedThumbColor = onAccentColor,
+                checkedTrackColor = accentColor,
                 uncheckedThumbColor = InkSecondary,
                 uncheckedTrackColor = SurfaceGraphite,
             ),

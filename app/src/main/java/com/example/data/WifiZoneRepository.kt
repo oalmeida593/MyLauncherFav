@@ -22,6 +22,7 @@ import com.example.core.LauncherSettings
 import com.example.core.WifiZoneConfig
 import com.example.core.WifiZoneLogic
 import com.example.core.WifiZonePlace
+import com.example.core.WifiZoneTheme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
@@ -80,6 +81,7 @@ object WifiZoneRepository {
                 places = places,
                 lastInsideState = lastInside,
                 lastMatchedPlaceLabel = obj.optString("lastMatchedPlaceLabel").takeIf { it.isNotBlank() },
+                theme = WifiZoneTheme.fromKey(obj.optString("themeKey", null)),
             )
         }.getOrDefault(WifiZoneConfig())
     }
@@ -104,6 +106,7 @@ object WifiZoneRepository {
             .put("defaultRadiusMeters", WifiZoneLogic.clampRadiusMeters(config.defaultRadiusMeters))
             .put("places", arr)
             .put("lastMatchedPlaceLabel", config.lastMatchedPlaceLabel ?: "")
+            .put("themeKey", config.theme.key)
         if (config.lastInsideState != null) {
             obj.put("lastInsideState", config.lastInsideState)
         } else {

@@ -18,6 +18,18 @@ data class WifiZonePlace(
     val radiusMeters: Int = WifiZoneLogic.DEFAULT_RADIUS_METERS,
 )
 
+enum class WifiZoneTheme(val key: String, val label: String) {
+    CYAN("cyan", "Ciano"),
+    EMERALD("emerald", "Esmeralda"),
+    VIOLET("violet", "Violeta"),
+    AMBER("amber", "Âmbar");
+
+    companion object {
+        fun fromKey(key: String?): WifiZoneTheme =
+            entries.firstOrNull { it.key == key } ?: CYAN
+    }
+}
+
 data class WifiZoneConfig(
     val enabled: Boolean = false,
     val notifyOnTransition: Boolean = true,
@@ -26,6 +38,7 @@ data class WifiZoneConfig(
     val places: List<WifiZonePlace> = emptyList(),
     val lastInsideState: Boolean? = null,
     val lastMatchedPlaceLabel: String? = null,
+    val theme: WifiZoneTheme = WifiZoneTheme.CYAN,
 )
 
 data class WifiZoneEvaluation(
