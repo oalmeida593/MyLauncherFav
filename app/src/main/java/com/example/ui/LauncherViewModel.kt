@@ -17,6 +17,7 @@ import com.example.core.LauncherSettings
 import com.example.core.LauncherSettingsData
 import com.example.core.SleepMediaConfig
 import com.example.core.SleepMediaLogic
+import com.example.core.StatusBarIconStyle
 import com.example.core.WifiTransition
 import com.example.core.WifiZoneConfig
 import com.example.core.WifiZoneLogic
@@ -958,6 +959,18 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         val updated = _uiState.value.wifiZoneConfig.copy(theme = theme)
         WifiZoneRepository.save(ctx, updated)
         _uiState.update { it.copy(wifiZoneConfig = updated) }
+    }
+
+    fun updateCustomStatusBar(enabled: Boolean) {
+        val updated = _uiState.value.settings.copy(customStatusBarEnabled = enabled)
+        LauncherSettings.save(ctx, updated)
+        _uiState.update { it.copy(settings = updated) }
+    }
+
+    fun updateStatusBarStyle(style: StatusBarIconStyle) {
+        val updated = _uiState.value.settings.copy(statusBarStyle = style)
+        LauncherSettings.save(ctx, updated)
+        _uiState.update { it.copy(settings = updated) }
     }
 
     fun captureCurrentLocationForZone(label: String) {

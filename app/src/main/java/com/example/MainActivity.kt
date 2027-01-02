@@ -14,6 +14,9 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.AutoLaunchManager
 import com.example.service.MacroAccessibilityService
@@ -40,6 +43,17 @@ class MainActivity : ComponentActivity() {
             LauncherLiteTheme {
                 val state by viewModel.uiState.collectAsStateWithLifecycle()
                 val macroRuntime by MacroAccessibilityService.runtimeState.collectAsStateWithLifecycle()
+
+                LaunchedEffect(state.settings.customStatusBarEnabled) {
+                    val controller = WindowCompat.getInsetsController(window, window.decorView)
+                    controller.systemBarsBehavior =
+                        WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                    if (state.settings.customStatusBarEnabled) {
+                        controller.hide(WindowInsetsCompat.Type.statusBars())
+                    } else {
+                        controller.show(WindowInsetsCompat.Type.statusBars())
+                    }
+                }
 
                 LaunchedEffect(Unit) {
                     viewModel.toasts.collect { message ->

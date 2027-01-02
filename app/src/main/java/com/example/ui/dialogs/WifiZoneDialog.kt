@@ -72,6 +72,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.core.AddressCandidate
+import com.example.core.StatusBarIconStyle
 import com.example.core.WifiZoneConfig
 import com.example.core.WifiZoneLogic
 import com.example.core.WifiZonePlace
@@ -180,6 +181,10 @@ fun WifiZoneDialog(
     onToggleNotify: (Boolean) -> Unit,
     onRadiusChange: (Int) -> Unit,
     onThemeChange: (WifiZoneTheme) -> Unit,
+    customStatusBarEnabled: Boolean,
+    statusBarStyle: StatusBarIconStyle,
+    onToggleCustomStatusBar: (Boolean) -> Unit,
+    onStatusBarStyleChange: (StatusBarIconStyle) -> Unit,
     onRequestLocationPermission: () -> Unit,
     onCaptureCurrentLocation: (String) -> Unit,
     onSearchAddress: (String) -> Unit,
@@ -226,6 +231,15 @@ fun WifiZoneDialog(
                 battery = battery,
                 palette = palette,
                 onOpenInternetPanel = onOpenWifiPanel,
+            )
+
+            // Custom Themed Status Bar Section (Wi-Fi / Cellular / Battery icons on home screen)
+            StatusBarCustomizationSection(
+                enabled = customStatusBarEnabled,
+                selectedStyle = statusBarStyle,
+                palette = palette,
+                onToggleEnabled = onToggleCustomStatusBar,
+                onSelectStyle = onStatusBarStyleChange,
             )
 
             // Hero Geofence Card with static radar rings (zero animation, zero CPU)
@@ -603,6 +617,77 @@ private fun ThemeSelectorRow(
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun StatusBarCustomizationSection(
+    enabled: Boolean,
+    selectedStyle: StatusBarIconStyle,
+    palette: ConnectivityPalette,
+    onToggleEnabled: (Boolean) -> Unit,
+    onSelectStyle: (StatusBarIconStyle) -> Unit,
+) {
+    Column(
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(SurfaceCarbon)
+            .border(1.dp, if (enabled) palette.border else HairlineSubtle, RoundedCornerShape(16.dp))
+            .padding(12.dp),
+    ) {
+        ToggleRow(
+            title = "Barra de status personalizada",
+            subtitle = "Estiliza Wi-Fi, dados e bateria na tela inicial",
+            checked = enabled,
+            accentColor = palette.accent,
+            onAccentColor = palette.onAccent,
+            testTag = "status_bar_toggle_custom",
+            onCheckedChange = onToggleEnabled,
+        )
+
+        if (enabled) {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                StatusBarIconStyle.entries.forEach { style ->
+                    val selected = selectedStyle == style
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(48.dp)
+                            .testTag("status_bar_style_${style.key}")
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(if (selected) palette.container else SurfaceGraphite.copy(alpha = 0.45f))
+                            .border(
+                                width = if (selected) 1.5.dp else 1.dp,
+                                color = if (selected) palette.accent else HairlineSubtle,
+                                shape = RoundedCornerShape(12.dp),
+                            )
+                            .clickable { onSelectStyle(style) }
+                            .padding(horizontal = 4.dp),
+                    ) {
+                        Text(
+                            text = style.label,
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                            color = if (selected) palette.accent else InkSecondary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+            }
+        }
+
+        Text(
+            text = "O Android/Samsung não permite que launchers alterem os ícones reais do sistema (isso só funciona com Good Lock/Theme Park ou root). Por isso, esta barra substitui os ícones brancos na tela inicial — deslize do topo para baixo para ver a barra e notificações reais.",
+            style = MaterialTheme.typography.bodySmall,
+            color = InkTertiary,
+        )
     }
 }
 

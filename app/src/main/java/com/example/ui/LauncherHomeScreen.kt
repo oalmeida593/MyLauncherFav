@@ -28,15 +28,18 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -97,6 +100,7 @@ import com.example.model.WeatherSnapshot
 import com.example.service.MacroRuntimeState
 import com.example.ui.components.AppIconImage
 import com.example.ui.components.AppTileContent
+import com.example.ui.components.CustomThemedStatusBar
 import com.example.ui.components.FolderTileContent
 import com.example.ui.components.MostUsedPage
 import com.example.ui.components.WeatherBackdrop
@@ -368,11 +372,18 @@ fun LauncherHomeScreen(
             modifier = Modifier.fillMaxSize(),
         )
 
+        val insetsModifier = if (state.settings.customStatusBarEnabled) {
+            Modifier
+                .windowInsetsPadding(WindowInsets.displayCutout.union(WindowInsets.navigationBars))
+                .padding(top = 4.dp)
+        } else {
+            Modifier.windowInsetsPadding(WindowInsets.safeDrawing)
+        }
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
             modifier = Modifier
                 .fillMaxSize()
-                .windowInsetsPadding(WindowInsets.safeDrawing),
+                .then(insetsModifier),
         ) {
             // Centered container for foldables / tablets while staying edge-to-edge on phones
             Column(
@@ -380,6 +391,14 @@ fun LauncherHomeScreen(
                     .fillMaxSize()
                     .widthIn(max = 600.dp),
             ) {
+                if (state.settings.customStatusBarEnabled) {
+                    CustomThemedStatusBar(
+                        theme = state.wifiZoneConfig.theme,
+                        style = state.settings.statusBarStyle,
+                        onClick = { viewModel.openModal(ActiveModal.WifiZones) },
+                    )
+                }
+
                 // ---- Header OR Floating Drag-to-Choose Bar (Pasta Ocultos / Tela 1 / Tela 2 / Tela 3) ----
                 Box(modifier = Modifier.fillMaxWidth()) {
                     val showDragBar = draggedSingleAppId != null
@@ -733,6 +752,10 @@ fun LauncherHomeScreen(
             onToggleNotify = { viewModel.toggleWifiZoneNotify(it) },
             onRadiusChange = { viewModel.updateWifiZoneRadius(it) },
             onThemeChange = { viewModel.updateWifiZoneTheme(it) },
+            customStatusBarEnabled = state.settings.customStatusBarEnabled,
+            statusBarStyle = state.settings.statusBarStyle,
+            onToggleCustomStatusBar = { viewModel.updateCustomStatusBar(it) },
+            onStatusBarStyleChange = { viewModel.updateStatusBarStyle(it) },
             onRequestLocationPermission = {
                 locationPermissionLauncher.launch(
                     arrayOf(

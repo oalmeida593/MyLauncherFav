@@ -28,6 +28,17 @@ enum class BackdropWeatherMode(val key: String, val label: String) {
     }
 }
 
+enum class StatusBarIconStyle(val key: String, val label: String) {
+    PILL("pill", "Pílula"),
+    NEON("neon", "Neon"),
+    BLOCKS("blocks", "Blocos");
+
+    companion object {
+        fun fromKey(key: String?): StatusBarIconStyle =
+            entries.firstOrNull { it.key == key } ?: PILL
+    }
+}
+
 /**
  * Pure calculation rules and persistent storage for Launcher Lite settings.
  */
@@ -44,6 +55,8 @@ data class LauncherSettingsData(
     val backdropTimeMode: BackdropTimeMode = BackdropTimeMode.AUTO,
     val backdropWeatherMode: BackdropWeatherMode = BackdropWeatherMode.AUTO,
     val backdropAnimate: Boolean = true,
+    val customStatusBarEnabled: Boolean = true,
+    val statusBarStyle: StatusBarIconStyle = StatusBarIconStyle.PILL,
 )
 
 object LauncherSettings {
@@ -62,6 +75,8 @@ object LauncherSettings {
     const val KEY_BACKDROP_TIME_MODE = "backdrop_time_mode"
     const val KEY_BACKDROP_WEATHER_MODE = "backdrop_weather_mode"
     const val KEY_BACKDROP_ANIMATE = "backdrop_animate"
+    const val KEY_CUSTOM_STATUS_BAR = "custom_status_bar_enabled"
+    const val KEY_STATUS_BAR_STYLE = "custom_status_bar_style"
 
     const val GRID_COLUMNS = 4
     const val GRID_ROWS = 6
@@ -198,6 +213,8 @@ object LauncherSettings {
         backdropTimeMode = BackdropTimeMode.fromKey(prefs.getString(KEY_BACKDROP_TIME_MODE, null)),
         backdropWeatherMode = BackdropWeatherMode.fromKey(prefs.getString(KEY_BACKDROP_WEATHER_MODE, null)),
         backdropAnimate = prefs.getBoolean(KEY_BACKDROP_ANIMATE, true),
+        customStatusBarEnabled = prefs.getBoolean(KEY_CUSTOM_STATUS_BAR, true),
+        statusBarStyle = StatusBarIconStyle.fromKey(prefs.getString(KEY_STATUS_BAR_STYLE, null)),
     )
 
     fun save(context: Context, data: LauncherSettingsData) {
@@ -215,6 +232,8 @@ object LauncherSettings {
             .putString(KEY_BACKDROP_TIME_MODE, data.backdropTimeMode.key)
             .putString(KEY_BACKDROP_WEATHER_MODE, data.backdropWeatherMode.key)
             .putBoolean(KEY_BACKDROP_ANIMATE, data.backdropAnimate)
+            .putBoolean(KEY_CUSTOM_STATUS_BAR, data.customStatusBarEnabled)
+            .putString(KEY_STATUS_BAR_STYLE, data.statusBarStyle.key)
             .apply()
     }
 }
